@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>شيعة كول | بدون Firebase</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "trystero": "https://cdn.jsdelivr.net/npm/trystero@0.21.0/trystero.min.js",
+                "trystero/torrent": "https://cdn.jsdelivr.net/npm/trystero@0.21.0/torrent.js"
+            }
+        }
+    </script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0a0f1e; color: white; font-family: system-ui; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+        .container { max-width: 600px; width: 100%; background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 32px; padding: 24px; }
+        h1 { color: #4ade80; text-align: center; font-size: 2rem; margin-bottom: 8px; }
+        input, button { width: 100%; padding: 14px; margin: 8px 0; border-radius: 60px; border: none; font-size: 16px; }
+        input { background: rgba(255,255,255,0.1); color: white; text-align: center; }
+        button { background: #4ade80; color: black; font-weight: bold; cursor: pointer; }
+        button:active { transform: scale(0.96); }
+        .peer-list { background: rgba(255,255,255,0.05); border-radius: 20px; padding: 16px; margin-top: 16px; }
+        .peer-item { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .badge { background: #22c55e; padding: 4px 12px; border-radius: 60px; font-size: 12px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚔️ شيعة كول</h1>
+        <p style="text-align: center; margin-bottom: 20px; color: #94a3b8;">بدون Firebase – يعمل فوراً</p>
+
+        <div id="entrySection">
+            <input type="text" id="userName" placeholder="اسمك" value="علي">
+            <input type="text" id="roomName" placeholder="اسم الغرفة" value="shia25">
+            <button onclick="joinRoom()">🔊 انضم للغرفة</button>
+        </div>
+
+        <div id="roomSection" class="hidden">
+            <div style="background: #1e293b; border-radius: 20px; padding: 16px;">
+                <div style="display: flex; justify-content: space-between;">
+                    <span>🔵 <span id="currentRoomName">shia25</span></span>
+                    <span class="badge" id="peerCount">0</span>
+                </div>
+                <button onclick="copyInviteLink()" style="background: #3b82f6; margin-top: 16px;">📋 نسخ رابط الدعوة</button>
+                <button onclick="leaveRoom()" style="background: #ef4444; margin-top: 8px;">🔴 مغادرة</button>
+            </div>
+
+            <div class="peer-list">
+                <h3 style="margin-bottom: 12px;">👥 المتصلون</h3>
+                <div id="peersContainer"></div>
+                <div id="noPeersMsg" style="text-align: center; color: #94a3b8; padding: 16px;">
+                    لا يوجد أعضاء آخرون
+                </div>
+            </div>
+
+            <button id="muteBtn" onclick="toggleMute()" style="background: #64748b; margin-top: 16px;">🎤 كتم الميكروفون</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // ------------------------
+        // شيعة كول – نسخة بدون أي إعدادات
+        // ------------------------
+        import { joinRoom } from 'trystero/torrent';
+
+        let room, localStream, myName, isMuted = false, peers = {};
+
+        const entry = document.getElementById('entrySection');
+        const roomDiv = document.getElementById('roomSection');
+        const peersContainer = document.getElementById('peersContainer');
+        const noPeersMsg = document.getElementById('noPeersMsg');
+        const peerCount = document.getElementById('peerCount');
+        const currentRoomName = document.getElementById('currentRoomName');
+        const muteBtn = document.getElementById('muteBtn');
+
+        window.joinRoom = async () => {
+            myName = document.getElementById('userName').value.trim() || 'علي';
+            const roomName = document.getElementById('roomName').value.trim() || 'shia25';
+
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                
+                room = joinRoom({ appId: roomName, trackerUrls: ['wss://tracker.files.fm:7073', 'wss://tracker.openwebtorrent.com'] });
+                
+                room.addStream(localStream);
+                
+                room.onPeerJoin(() => {
+                    setTimeout(() => room.sendData('*', { name: myName }), 500);
+                });
+
+                room.onPeerStream((peerId, stream) => {
+                    peers[peerId] = { stream, name: peerId.slice(0, 5) };
+                    let audio = document.getElementById(`audio-${peerId}`);
+                    if (!audio) {
+                        audio = document.createElement('audio');
+                        audio.id = `audio-${peerId}`;
+                        audio.autoplay = true;
+                        audio.style.display = 'none';
+                        document.body.appendChild(audio);
+                    }
+                    audio.srcObject = stream;
+                    updatePeers();
+                });
+
+                room.onData((data, peerId) => {
+                    if (data.name) {
+                        if (!peers[peerId]) peers[peerId] = {};
+                        peers[peerId].name = data.name;
+                        updatePeers();
+                    }
+                });
+
+                room.onPeerLeave((peerId) => {
+                    delete peers[peerId];
+                    document.getElementById(`audio-${peerId}`)?.remove();
+                    updatePeers();
+                });
+
+                currentRoomName.innerText = roomName;
+                entry.classList.add('hidden');
+                roomDiv.classList.remove('hidden');
+                
+            } catch (e) {
+                alert('❌ فشل الوصول للميكروفون');
+            }
+        };
+
+        function updatePeers() {
+            const peerIds = Object.keys(peers);
+            peerCount.innerText = peerIds.length;
+            
+            if (peerIds.length === 0) {
+                peersContainer.innerHTML = '';
+                noPeersMsg.style.display = 'block';
+                return;
+            }
+
+            noPeersMsg.style.display = 'none';
+            let html = '';
+            peerIds.forEach(id => {
+                html += `<div class="peer-item"><span>🎧 ${peers[id].name || id.slice(0, 6)}</span><span style="color:#4ade80;">● متصل</span></div>`;
+            });
+            peersContainer.innerHTML = html;
+        }
+
+        window.leaveRoom = () => {
+            room?.leave();
+            localStream?.getTracks().forEach(t => t.stop());
+            peers = {};
+            entry.classList.remove('hidden');
+            roomDiv.classList.add('hidden');
+        };
+
+        window.toggleMute = () => {
+            isMuted = !isMuted;
+            localStream?.getAudioTracks().forEach(t => t.enabled = !isMuted);
+            muteBtn.innerText = isMuted ? '🎤 تشغيل الميكروفون' : '🎤 كتم الميكروفون';
+        };
+
+        window.copyInviteLink = () => {
+            const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentRoomName.innerText)}`;
+            navigator.clipboard.writeText(url);
+            alert('✅ تم نسخ الرابط');
+        };
+    </script>
+</body>
+</html>
